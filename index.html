@@ -93,14 +93,93 @@ const symbols=['♡','♥','✧','✨','💕'];
 function floaty(){const h=document.createElement('span');h.className='float';h.textContent=symbols[Math.floor(Math.random()*symbols.length)];h.style.left=Math.random()*100+'%';h.style.fontSize=(13+Math.random()*23)+'px';h.style.color=['#ff8eb8','#ffd4e4','#ffe2a8'][Math.floor(Math.random()*3)];h.style.setProperty('--drift',(Math.random()*150-75)+'px');h.style.animationDuration=(7+Math.random()*8)+'s';layer.appendChild(h);setTimeout(()=>h.remove(),16000)}
 setInterval(floaty,420);
 function surprise(){
-  const name=document.createElement('div');
-  name.className='firework-name';
-  name.textContent='SADHANA ❤️';
-  document.body.appendChild(name);
-  setTimeout(()=>name.remove(),4200);
-  const fireworks=['🎆','🎇','✨','💖','💕','❤️','🌟'];
-  for(let j=0;j<5;j++){setTimeout(()=>{for(let k=0;k<22;k++){const f=document.createElement('span');f.className='spark';f.textContent=fireworks[Math.floor(Math.random()*fireworks.length)];f.style.left=(15+Math.random()*70)+'%';f.style.top=(12+Math.random()*55)+'%';f.style.setProperty('--x',(Math.random()*220-110)+'px');f.style.setProperty('--y',(Math.random()*220-110)+'px');f.style.setProperty('--r',(Math.random()*360)+'deg');document.body.appendChild(f);setTimeout(()=>f.remove(),1800)}},j*260)}
-  for(let i=0;i<65;i++){const p=document.createElement('span');p.className='spark';p.textContent=['💖','✨','💕','🌟','❤️'][i%5];p.style.left='50%';p.style.top='50%';p.style.setProperty('--x',(Math.random()*560-280)+'px');p.style.setProperty('--y',(Math.random()*620-310)+'px');p.style.setProperty('--r',(Math.random()*540-270)+'deg');p.style.fontSize=(14+Math.random()*18)+'px';document.body.appendChild(p);setTimeout(()=>p.remove(),1800)}}
+  document.querySelectorAll('.flower-fireworks').forEach(c=>c.remove());
+  const canvas=document.createElement('canvas');
+  canvas.className='flower-fireworks';
+  canvas.style.cssText='position:fixed;inset:0;width:100%;height:100%;z-index:20;pointer-events:none';
+  document.body.appendChild(canvas);
+  const ctx=canvas.getContext('2d');
+  const dpr=Math.min(window.devicePixelRatio||1,2);
+  const W=window.innerWidth,H=window.innerHeight;
+  canvas.width=W*dpr;canvas.height=H*dpr;ctx.scale(dpr,dpr);
+  const launchX=W/2, launchY=H+15, burstY=Math.max(125,H*.27);
+  const started=performance.now();
+  const off=document.createElement('canvas');
+  const ow=Math.min(680,W*.94),oh=Math.min(180,H*.22);
+  off.width=Math.floor(ow);off.height=Math.floor(oh);
+  const ox=off.getContext('2d');
+  ox.fillStyle='#fff';ox.textAlign='center';ox.textBaseline='middle';
+  let fs=Math.min(112,ow/7.5,oh*.78);
+  ox.font=`900 ${fs}px Arial`;
+  ox.fillText('SADHANA',ow/2,oh/2+3);
+  const pixels=ox.getImageData(0,0,off.width,off.height).data;
+  const points=[];
+  const step=W<430?5:6;
+  for(let y=0;y<oh;y+=step)for(let x=0;x<ow;x+=step){
+    if(pixels[(y*off.width+x)*4+3]>100){
+      points.push({x:(W-ow)/2+x,y:burstY-oh/2+y});
+    }
+  }
+  const flowers=['🌸','🌺','🌼','💮','🌷'];
+  const particles=points.map((pt,i)=>({
+    tx:pt.x,ty:pt.y,
+    sx:W/2+(Math.random()-.5)*70,
+    sy:burstY+(Math.random()-.5)*55,
+    flower:flowers[i%flowers.length],
+    size:W<430?10:12,
+    delay:Math.random()*.45
+  }));
+  const duration=6100;
+  function frame(now){
+    const t=now-started;
+    ctx.clearRect(0,0,W,H);
+    // Rocket climbs from the bottom before bursting.
+    if(t<1250){
+      const q=t/1250, y=launchY+(burstY-launchY)*q;
+      ctx.save();ctx.shadowBlur=18;ctx.shadowColor='#ffb7d5';
+      ctx.strokeStyle='#fff4d4';ctx.lineWidth=3;ctx.beginPath();
+      ctx.moveTo(launchX,y+30);ctx.lineTo(launchX,y);ctx.stroke();
+      ctx.font='25px serif';ctx.textAlign='center';ctx.fillText('🚀',launchX,y+3);
+      ctx.restore();
+      for(let n=0;n<3;n++){ctx.fillStyle=`rgba(255,210,150,${.8-n*.2})`;ctx.beginPath();ctx.arc(launchX+(Math.random()-.5)*15,y+25+n*8,2+Math.random()*2,0,Math.PI*2);ctx.fill()}
+    }else{
+      const elapsed=t-1250;
+      // Bright initial burst ring.
+      if(elapsed<650){
+        const radius=elapsed*.42;
+        for(let a=0;a<Math.PI*2;a+=Math.PI/18){
+          const x=launchX+Math.cos(a)*radius,y=burstY+Math.sin(a)*radius;
+          ctx.fillStyle=['#ffe8a8','#ff8fbd','#fff'][Math.floor(a*10)%3];
+          ctx.shadowBlur=15;ctx.shadowColor='#ff9bc7';
+          ctx.beginPath();ctx.arc(x,y,2.5,0,Math.PI*2);ctx.fill();
+        }
+      }
+      // Flowers fly out and settle into the letters.
+      particles.forEach((p,i)=>{
+        const local=Math.max(0,Math.min(1,(elapsed/1700-p.delay)/(1-p.delay*.25)));
+        const ease=1-Math.pow(1-local,3);
+        const wobble=(1-local)*22;
+        const x=p.sx+(p.tx-p.sx)*ease+Math.sin(i*2.1+elapsed*.012)*wobble;
+        const y=p.sy+(p.ty-p.sy)*ease+Math.cos(i*1.7+elapsed*.012)*wobble;
+        ctx.globalAlpha=Math.min(1,local*2.2);
+        ctx.font=`${p.size}px "Apple Color Emoji","Segoe UI Emoji",sans-serif`;
+        ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(p.flower,x,y);
+      });
+      ctx.globalAlpha=1;
+      // A few drifting petals around the floral name.
+      if(elapsed<3600){
+        for(let j=0;j<2;j++){
+          const x=Math.random()*W,y=burstY+Math.random()*oh-oh/2;
+          ctx.globalAlpha=.65;ctx.font='13px serif';ctx.fillText('✨',x,y);
+        }
+        ctx.globalAlpha=1;
+      }
+    }
+    if(t<duration)requestAnimationFrame(frame);
+    else canvas.remove();
+  }
+  requestAnimationFrame(frame);
+}
 </script>
 </body>
 </html>
