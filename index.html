@@ -99,86 +99,111 @@ function surprise(){
   canvas.style.cssText='position:fixed;inset:0;width:100%;height:100%;z-index:20;pointer-events:none';
   document.body.appendChild(canvas);
   const ctx=canvas.getContext('2d');
-  const dpr=Math.min(window.devicePixelRatio||1,2);
+  const dpr=Math.min(window.devicePixelRatio||1,1.5);
   const W=window.innerWidth,H=window.innerHeight;
-  canvas.width=W*dpr;canvas.height=H*dpr;ctx.scale(dpr,dpr);
-  const launchX=W/2, launchY=H+15, burstY=Math.max(125,H*.27);
+  canvas.width=Math.round(W*dpr);canvas.height=Math.round(H*dpr);
+  ctx.scale(dpr,dpr);
+  const cx=W/2, burstY=Math.max(145,H*.28);
   const started=performance.now();
+  const flowers=['🌸','🌺','🌼','💮'];
   const off=document.createElement('canvas');
-  const ow=Math.min(680,W*.94),oh=Math.min(180,H*.22);
+  const ow=Math.min(620,W*.9),oh=Math.min(150,H*.19);
   off.width=Math.floor(ow);off.height=Math.floor(oh);
   const ox=off.getContext('2d');
-  ox.fillStyle='#fff';ox.textAlign='center';ox.textBaseline='middle';
-  let fs=Math.min(112,ow/7.5,oh*.78);
-  ox.font=`900 ${fs}px Arial`;
-  ox.fillText('SADHANA',ow/2,oh/2+3);
+  let fs=Math.min(100,ow/7.4,oh*.76);
+  ox.font=`bold ${fs}px Arial`;ox.textAlign='center';ox.textBaseline='middle';
+  ox.fillStyle='#fff';ox.fillText('SADHANA',ow/2,oh/2);
   const pixels=ox.getImageData(0,0,off.width,off.height).data;
-  const points=[];
-  const step=W<430?5:6;
+  const targets=[];
+  const step=W<430?7:8;
   for(let y=0;y<oh;y+=step)for(let x=0;x<ow;x+=step){
-    if(pixels[(y*off.width+x)*4+3]>100){
-      points.push({x:(W-ow)/2+x,y:burstY-oh/2+y});
-    }
+    if(pixels[(y*off.width+x)*4+3]>100)targets.push({x:(W-ow)/2+x,y:burstY-oh/2+y});
   }
-  const flowers=['🌸','🌺','🌼','💮','🌷'];
-  const particles=points.map((pt,i)=>({
+  // Every flower gets fixed motion values; nothing random is recalculated per frame.
+  const particles=targets.map((pt,i)=>({
     tx:pt.x,ty:pt.y,
-    sx:W/2+(Math.random()-.5)*70,
-    sy:burstY+(Math.random()-.5)*55,
+    sx:cx+(Math.sin(i*12.989)*.5)*90,
+    sy:burstY+(Math.cos(i*7.23)*.5)*60,
     flower:flowers[i%flowers.length],
-    size:W<430?10:12,
-    delay:Math.random()*.45
+    delay:(i%17)/45,
+    driftX:Math.sin(i*4.13)*7,
+    driftY:Math.cos(i*3.71)*7,
+    size:W<430?11:13
   }));
-  const duration=6100;
+  const sparks=Array.from({length:46},(_,i)=>({
+    angle:i*2.399,dist:55+(i%9)*13,
+    color:['#ffe6a5','#ff86b5','#fff0f7','#c7a0ff'][i%4],
+    size:2+(i%3)
+  }));
+  // A second, wide floral burst spreads blossoms across the whole screen.
+  const garden=Array.from({length:150},(_,i)=>({
+    angle:i*2.399,
+    distance:Math.hypot(W,H)*(.35+(i%11)*.055),
+    delay:(i%13)*32,
+    size:12+(i%4)*3,
+    flower:flowers[(i*3)%flowers.length],
+    spin:(i%7)-3
+  }));
+  let raf=0;
   function frame(now){
     const t=now-started;
     ctx.clearRect(0,0,W,H);
-    // Rocket climbs from the bottom before bursting.
-    if(t<1250){
-      const q=t/1250, y=launchY+(burstY-launchY)*q;
-      ctx.save();ctx.shadowBlur=18;ctx.shadowColor='#ffb7d5';
-      ctx.strokeStyle='#fff4d4';ctx.lineWidth=3;ctx.beginPath();
-      ctx.moveTo(launchX,y+30);ctx.lineTo(launchX,y);ctx.stroke();
-      ctx.font='25px serif';ctx.textAlign='center';ctx.fillText('🚀',launchX,y+3);
-      ctx.restore();
-      for(let n=0;n<3;n++){ctx.fillStyle=`rgba(255,210,150,${.8-n*.2})`;ctx.beginPath();ctx.arc(launchX+(Math.random()-.5)*15,y+25+n*8,2+Math.random()*2,0,Math.PI*2);ctx.fill()}
-    }else{
-      const elapsed=t-1250;
-      // Bright initial burst ring.
-      if(elapsed<650){
-        const radius=elapsed*.42;
-        for(let a=0;a<Math.PI*2;a+=Math.PI/18){
-          const x=launchX+Math.cos(a)*radius,y=burstY+Math.sin(a)*radius;
-          ctx.fillStyle=['#ffe8a8','#ff8fbd','#fff'][Math.floor(a*10)%3];
-          ctx.shadowBlur=15;ctx.shadowColor='#ff9bc7';
-          ctx.beginPath();ctx.arc(x,y,2.5,0,Math.PI*2);ctx.fill();
-        }
+    if(t<1150){
+      const q=Math.min(1,t/1150);
+      const y=H+30+(burstY-(H+30))*q;
+      // Rocket and its steady trail.
+      ctx.save();
+      ctx.font='27px serif';ctx.textAlign='center';ctx.textBaseline='middle';
+      ctx.fillText('🚀',cx,y);
+      for(let n=1;n<=5;n++){
+        ctx.globalAlpha=.55-n*.08;ctx.fillStyle=n%2?'#ffd68a':'#ff8ab6';
+        ctx.beginPath();ctx.arc(cx,y+20+n*7,2.5-n*.2,0,Math.PI*2);ctx.fill();
       }
-      // Flowers fly out and settle into the letters.
-      particles.forEach((p,i)=>{
-        const local=Math.max(0,Math.min(1,(elapsed/1700-p.delay)/(1-p.delay*.25)));
-        const ease=1-Math.pow(1-local,3);
-        const wobble=(1-local)*22;
-        const x=p.sx+(p.tx-p.sx)*ease+Math.sin(i*2.1+elapsed*.012)*wobble;
-        const y=p.sy+(p.ty-p.sy)*ease+Math.cos(i*1.7+elapsed*.012)*wobble;
-        ctx.globalAlpha=Math.min(1,local*2.2);
+      ctx.restore();
+    }else{
+      const elapsed=t-1150;
+      const progress=Math.max(0,Math.min(1,elapsed/1850));
+      // Smooth burst ring, drawn from fixed spark positions.
+      const ring=Math.min(1,elapsed/600);
+      sparks.forEach(s=>{
+        const r=s.dist*ring;
+        ctx.globalAlpha=elapsed<1200?Math.max(0,1-elapsed/1200):0;
+        ctx.fillStyle=s.color;ctx.shadowBlur=12;ctx.shadowColor=s.color;
+        ctx.beginPath();ctx.arc(cx+Math.cos(s.angle)*r,burstY+Math.sin(s.angle)*r,s.size,0,Math.PI*2);ctx.fill();
+      });
+      ctx.shadowBlur=0;ctx.globalAlpha=1;
+      particles.forEach(p=>{
+        const local=Math.max(0,Math.min(1,(progress-p.delay*.12)/(1-p.delay*.12)));
+        const ease=local*local*(3-2*local);
+        const x=p.sx+(p.tx-p.sx)*ease+p.driftX*(1-ease);
+        const y=p.sy+(p.ty-p.sy)*ease+p.driftY*(1-ease);
+        ctx.globalAlpha=Math.min(1,local*3);
         ctx.font=`${p.size}px "Apple Color Emoji","Segoe UI Emoji",sans-serif`;
-        ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(p.flower,x,y);
+        ctx.textAlign='center';ctx.textBaseline='middle';
+        ctx.fillText(p.flower,x,y);
+      });
+      // Blossoms radiate outward in every direction, then drift gently down.
+      garden.forEach((g,i)=>{
+        const age=Math.max(0,elapsed-180-g.delay);
+        const fly=Math.min(1,age/1150);
+        if(age<=0 || age>3600)return;
+        const ease=1-Math.pow(1-fly,2);
+        const x=cx+Math.cos(g.angle)*g.distance*ease;
+        const y=burstY+Math.sin(g.angle)*g.distance*ease+Math.max(0,age-1150)*.035;
+        const fade=age<2500?1:Math.max(0,1-(age-2500)/1100);
+        ctx.globalAlpha=fade*.95;
+        ctx.font=`${g.size}px "Apple Color Emoji","Segoe UI Emoji",sans-serif`;
+        ctx.textAlign='center';ctx.textBaseline='middle';
+        ctx.fillText(g.flower,x,y);
       });
       ctx.globalAlpha=1;
-      // A few drifting petals around the floral name.
-      if(elapsed<3600){
-        for(let j=0;j<2;j++){
-          const x=Math.random()*W,y=burstY+Math.random()*oh-oh/2;
-          ctx.globalAlpha=.65;ctx.font='13px serif';ctx.fillText('✨',x,y);
-        }
-        ctx.globalAlpha=1;
-      }
+      // Hold the completed floral lettering clearly before fading away.
+      if(elapsed>2400)ctx.globalAlpha=Math.max(0,1-(elapsed-2400)/1500);
     }
-    if(t<duration)requestAnimationFrame(frame);
-    else canvas.remove();
+    if(t<5200)raf=requestAnimationFrame(frame);
+    else {cancelAnimationFrame(raf);canvas.remove();}
   }
-  requestAnimationFrame(frame);
+  raf=requestAnimationFrame(frame);
 }
 </script>
 </body>
